@@ -120,6 +120,26 @@ function capacity(){
  return '<p>🐟 水生 '+islands[0].used[4]+' / '+islands[0].max[4]+'　🌐 总量 '+totalUsed+' / 1200</p>'+rows.slice(0,40).map(([a,i])=>'<article><button onclick="focusAt('+zone.indexOf(i)+')">🏝️ 岛 '+i+'</button> '+a.area+' 格<br>'+['🌲 植物','🐾 动物','👤 居民','🏠 建筑'].map((v,k)=>v+' '+a.used[k]+'/'+a.max[k]).join('　')+'</article>').join('')
 }
 
+// Resolve the crossing in one turn. A person never occupies a water tile.
+function crossWater(i,step){
+ if(objects[i]!=='人'||h[i]<=0||![1,-1,N,-N].includes(step))return false
+ for(let d=1;d<=3;d++){
+  const j=i+d*step
+  if(j<0||j>=h.length||(Math.abs(step)===1&&F(j/N)!==F(i/N)))return false
+  if(h[j]<=0)continue
+  if(d===1||objects[j])return false
+  if(zone[i]!==zone[j]){
+   const dest=islands[zone[j]]
+   if(!dest||dest.used[2]>=dest.max[2])return false
+   islands[zone[i]].used[2]--
+   dest.used[2]++
+  }
+  objects[j]='人'
+  delete objects[i]
+  return true
+ }
+ return false
+}
 function tick(){
 recount()
 day++
@@ -136,7 +156,7 @@ if((h[j]<=0)!==water.includes(t))continue
 if(cfg.捕食&&['狼','狐狸','熊','老虎','狮子','鲨鱼','鹰'].includes(t)&&beasts.includes(v)&&t!==v)delete objects[j]
 if(!objects[j]){objects[j]=t;if(!grow||R()>.002||!space(j,t))delete objects[i]}
 continue}
-if(h[j]<=0)continue
+if(h[j]<=0){if(t==='人')crossWater(i,j-i);continue}
 if(flora.includes(t)&&!v&&grow&&R()<(1+heat/25)*(weather==='降雨'?.009:.001)&&space(j,t))objects[j]=t
 if(folk.includes(t)){
 let k=nearby(i)
