@@ -1,23 +1,40 @@
-const $=id=>document.getElementById(id),ctx=c.getContext('2d'),N=240,R=Math.random,F=Math.floor,idx=(x,y)=>F(y)*N+F(x),land=document.createElement('canvas'),g=land.getContext('2d')
+const $=id=>document.getElementById(id),ctx=c.getContext('2d'),N=480,R=Math.random,F=Math.floor,idx=(x,y)=>F(y)*N+F(x),land=document.createElement('canvas'),g=land.getContext('2d')
 land.width=land.height=N
 let h,objects,mountain,day,stack=[],x0,y0,z,angle,active=false,m=1,item='',radii=[2,2,2,2],sea=false,paused=false,rate=1,keys={},dirty=true
 const icons={陆地:'🟩',浅海:'🌊',深海:'🌀',沙滩:'🏝️',高山:'⛰️',雪峰:'🏔️',松树:'🌲',果树:'🌳',花:'🌷',鹿:'🦌',兔:'🐇',羊:'🐑',人:'🧑',房屋:'🏠',火:'🔥',雨:'💧'}
-function home(){x0=y0=120;angle=0;z=Math.max(2,Math.min(innerWidth/56,innerHeight/78));y0+=Math.max(0,Math.min(65,innerHeight*.08))/z}
+function home(){x0=y0=N/2;angle=0;z=Math.max(2,Math.min(innerWidth/56,innerHeight/78));y0+=Math.max(0,Math.min(65,innerHeight*.08))/z}
 function init(){
 home();nations={};events=[];weather="晴朗";future=[];stack=[];objects={};day=1;mountain=R()<.5;let seed=R()*12
-h=Array.from({length:N*N},(_,i)=>{let x=i%N-120,y=F(i/N)-120,a=Math.atan2(y,x),d=Math.hypot(x,y*1.15)+2*Math.sin(3*a+seed)+1.4*Math.cos(5*a)+R()
+h=Array.from({length:N*N},(_,i)=>{let x=i%N-N/2,y=F(i/N)-N/2,a=Math.atan2(y,x),d=Math.hypot(x,y*1.15)+2*Math.sin(3*a+seed)+1.4*Math.cos(5*a)+R()
 return d>26?-3:d>23?-2:d>21?-1:d>19?0:d>17?1:mountain?Math.min(10,2+F((17-d)*.6)):2})
 let cells=h.map((v,i)=>v>=2&&v<=5?i:-1).filter(i=>i>=0)
 for(let t of '松树 松树 果树 松树 果树 松树 松树 果树 鹿 兔 羊 兔 鹿'.split(' ')){
 let i=cells[F(R()*cells.length)];objects[i]=t;cells=cells.filter(j=>Math.hypot(i%N-j%N,F(i/N)-F(j/N))>3)}
-shore=true;recount();dirty=true;active=false;item='';group=-1;m=1;ui()}
-function state(){return structuredClone({h,objects,mountain,day,nations,events,weather})}
+h=new Int8Array(h);shore=true;recount();dirty=true;active=false;item='';group=-1;m=1;ui()}
+function state(){return {h:new Int8Array(h),objects:{...objects},mountain,day,nations:JSON.parse(JSON.stringify(nations)),events:events.slice(),weather}}
 function remember(){future=[];stack.push(state());if(stack.length>25)stack.shift()}
-function load(s){({h,objects,mountain,day,nations={},events=[],weather="晴朗"}=s);shore=true;recount();dirty=true}
+function load(s){
+ const width=Math.sqrt(s.h.length)
+ if(width!==N){
+  const offset=F((N-width)/2),map=i=>idx(i%width+offset,F(i/width)+offset)
+  const copy=new Int8Array(N*N).fill(-3)
+  for(let i=0;i<s.h.length;i++)copy[map(i)]=s.h[i]
+  s.h=copy
+  for(let name of ['objects','nations']){
+   let next={}
+   for(let i in s[name]){next[map(i)]=s[name][i];if(name==='nations')delete s[name][i].cities}
+   s[name]=next
+  }
+ }
+ ({h,objects,mountain,day,nations={},events=[],weather="晴朗"}=s);shore=true;recount();dirty=true}
 function undo(){if(stack.length){future.push(state());load(stack.pop())}}
-function save(){try{localStorage.shanhai=JSON.stringify(state());alert('已保存到当前浏览器')}catch{alert('浏览器禁止本地存储')}}
-function restore(){if(localStorage.shanhai){remember();load(JSON.parse(localStorage.shanhai));home()}else alert('暂无存档')}
-function help(){alert('文明 → 人，点在陆地上即可建国。城堡之间至少相隔 16 格。水生动物只能放在水中。点击生物或国家条目可定位。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存，F2 截图，Esc 返回移动。\n移动模式可拖动地图。画笔模式单指绘制，双指平移、缩放。\nWASD 平移，方向键旋转，滚轮缩放。\n增加 → 陆地可填海。清除先移除物件，空地再清除会变成海水。\n海平面只改变笔下区域，淹没会移除生物。人会采木建房，火能蔓延，雨可以灭火。')}
+let noticeUntil=0,noticeText=''
+function notice(text){noticeText=text;noticeUntil=performance.now()+2200;$('toast').textContent=text}
+function askReset(){showPanel('重建岛屿')}
+function save(){try{localStorage.shanhai=JSON.stringify({...state(),h:Array.from(h)});notice('已保存到本机')}catch{notice('无法访问本地存储')}}
+function restore(){if(localStorage.shanhai){remember();load(JSON.parse(localStorage.shanhai));home()}else notice('暂无存档')}
+function help(){showPanel('操作帮助')}
+const helpText=('文明 → 人，点在陆地上即可建国。城堡之间至少相隔 16 格。水生动物只能放在水中。点击生物或国家条目可定位。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存，F2 截图，Esc 释放指针并暂停。\n移动模式可拖动地图。画笔模式单指绘制，双指平移、缩放。\nWASD 平移，方向键旋转，滚轮缩放。\n增加 → 陆地可填海。清除先移除物件，空地再清除会变成海水。\n海平面只改变笔下区域，淹没会移除生物。人会采木建房，火能蔓延，雨可以灭火。')
 function buttons(id,list,sel,fn){let el=$(id);el.replaceChildren();list.forEach((s,i)=>{let b=document.createElement('button');b.innerHTML=s;b.className=i===sel?'on':'';b.onclick=()=>fn(i);el.append(b)})}
 let group=-1
 function pick(n){active=true;m=1;group=n;item=n===1?'深海':groups[n][0];ui()}
@@ -40,7 +57,7 @@ const tabs=['陆地','海洋','植物','动物','文明','自然力'],groups=[['
 let nations={},events=[],future=[],page='',cfg={繁殖:true,捕食:true,建国:true,火势蔓延:true,领土:true,国名:true,小地图:true,自然天气:true},weather='晴朗'
 function log(s){events.unshift('第 '+day+' 天　'+s);events.length=Math.min(40,events.length)}
 function dist(i,j){return Math.hypot(i%N-j%N,F(i/N)-F(j/N))}
-function nearby(i){let best=16,id;for(let k in nations){let d=dist(i,k);if(d<best&&objects[k]==='城堡'){best=d;id=k}}return id}
+function nearby(i){let best=16,id;for(let k in nations){let d=dist(i,k);if(d<best&&objects[k]==='城堡'&&zone[k]===zone[i]){best=d;id=k}}return id}
 function found(i){
 if(nations[i]||!space(i,'城堡'))return
 let n=Object.keys(nations).length
@@ -134,23 +151,85 @@ if(grow&&o.food>=5&&a.人口<3+a.房屋*3){let i=+k+F(R()*7)-3+N*(F(R()*7)-3);if
 function redo(){if(future.length){stack.push(state());load(future.pop())}}
 function time(n){rate=n;paused=false;clockUI()}
 function clockUI(){$('pause').textContent=paused?'▶ 继续':'Ⅱ 暂停';buttons('rates',[1,2,5,10,50].map(n=>n+'×'),paused?-1:[1,2,5,10,50].indexOf(rate),i=>time([1,2,5,10,50][i]))}
-function showPanel(s){page=page===s?'':s;$('climate').hidden=page!=='气候';$('side').hidden=!page;$('title').textContent=page;refresh()}
+let selected='',editing=null,previousDetails=''
+function safe(v){return String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
+function cityData(k){
+ const country=nations[k],cities=country.cities??={}
+ cities[k]??={name:country.name+'都',born:country.born}
+ const local=Object.keys(objects).filter(i=>(folk.includes(objects[i])||build.includes(objects[i]))&&nearby(i)===k)
+ for(const id of Object.keys(cities)){
+  if(id!==k&&(!local.includes(id)||objects[id]!=='房屋'))delete cities[id]
+ }
+ const centers=Object.keys(cities)
+ for(const id of local){
+  if(centers.length>=8)break
+  if(objects[id]==='房屋'&&centers.every(p=>dist(id,p)>=5)){
+   country.serial=(country.serial||0)+1
+   cities[id]={name:'新城'+country.serial,born:day};centers.push(id)
+  }
+ }
+ const data=centers.map(id=>({id,name:cities[id].name,pop:0,houses:0,farms:0,buildings:0}))
+ for(let i of local){
+  let a=data.reduce((a,b)=>dist(i,b.id)<dist(i,a.id)?b:a)
+  if(folk.includes(objects[i]))a.pop++
+  else {a.buildings++;if(objects[i]==='房屋')a.houses++;if(objects[i]==='农田')a.farms++}
+ }
+ return data.sort((a,b)=>Number(b.id===k)-Number(a.id===k))
+}
+function chooseNation(k){selected=String(k||'');editing=null;refresh();$('side').scrollTop=0}
+function editName(id){
+ const n=nations[selected]
+ if(!n)return
+ editing={id};keys={}
+ $('editName').hidden=false
+ const field=$('newName')
+ field.value=id?n.cities[id].name:n.name
+ $('nameLabel').textContent=id?'修改城邦名称':'修改国家名称'
+ field.focus();field.select()
+}
+function closeName(){
+ editing=null;$('editName').hidden=true;$('newName').blur()
+}
+function commitName(){
+ if(!editing)return
+ const name=$('newName').value.trim(),n=nations[selected]
+ if(!name){$('nameLabel').textContent='请输入名称';return}
+ const target=editing.id?n?.cities?.[editing.id]:n
+ if(target&&target.name!==name){
+  remember();log(target.name+' 更名为 '+name);target.name=name
+ }
+ closeName();refresh()
+}
+function countryPanel(pops){
+ if(!nations[selected])selected=''
+ if(!selected)return Object.keys(nations).map(k=>{
+  const n=nations[k],a=pops[k],towns=cityData(k)
+  return '<article><button onclick="chooseNation('+k+')">🏰 '+safe(n.name)+'　›</button> '+towns.length+' 城邦<br>人口 '+a.人口+'　建筑 '+a.建筑+'　粮食 '+n.food+'</article>'
+ }).join('')||'<p>暂无国家。选择「文明」放置人类或城堡。</p>'
+ const k=selected,n=nations[k],a=pops[k]
+ return '<button onclick="chooseNation(0)">‹ 全部国家</button><article><b>'+safe(n.name)+'</b> <button onclick="editName(0)">✎ 改国名</button><br>建国 '+(day-n.born)+' 天　人口 '+a.人口+'　粮食 '+n.food+'<br>建筑 '+a.建筑+'　住宅 '+a.房屋+'　农田 '+a.农田+'</article>'+
+ cityData(k).map(t=>'<article><button onclick="focusAt('+t.id+')">⌖ '+safe(t.name)+'</button>'+(t.id===k?' 首都 ':'')+'<button onclick="editName('+t.id+')">✎ 改名</button><br>居民 '+t.pop+'　住宅 '+t.houses+'　农田 '+t.farms+'　建筑 '+t.buildings+'</article>').join('')+'<small>相距至少 5 格的住宅可形成新城邦，每国最多 8 座。点击城名可定位。</small>'
+}
+
+function showPanel(s){closeName();selected='';page=page===s?'':s;$('climate').hidden=page!=='气候';$('side').hidden=!page;$('title').textContent=page;refresh()}
 function focusAt(i){x0=i%N;y0=F(i/N);z=Math.max(10,z);showPanel(page)}
 function refresh(){
 if(changed||page==='生物')recount()
-$('toast').textContent=performance.now()<fullUntil?'已达容量上限 · 请扩地或清除部分物件':''
+$('toast').textContent=performance.now()<noticeUntil?noticeText:performance.now()<fullUntil?'已达容量上限 · 请扩地或清除部分物件':''
 let {counts,pops,total,fauna}=census(),y=day-1
 $('info').textContent='第 '+(1+F(y/360))+' 年 '+(1+F(y%360/30))+' 月 '+(1+y%30)+' 日 '+['🌱 春','☀️ 夏','🍂 秋','❄️ 冬'][F(y%360/90)]+' · '+weather
 $('stats').textContent='人口 '+total+'　国家 '+Object.keys(nations).length+'　动物 '+fauna
 $('mini').hidden=!cfg.小地图
-let g2=$('mini').getContext('2d');g2.drawImage(land,0,0,132,132);g2.strokeStyle='white';g2.strokeRect(x0*.55-4,y0*.55-4,8,8)
+let g2=$('mini').getContext('2d');g2.drawImage(land,0,0,132,132);g2.strokeStyle='white';g2.strokeRect(x0*132/N-4,y0*132/N-4,8,8)
 let html=page==='生物'?capacity():''
-if(page==='国家'){for(let [k,o] of Object.entries(nations)){let a=pops[k];html+='<article><button onclick="focusAt('+k+')" style="color:'+o.color+'">'+o.name+' ⌖</button> 建国 '+(day-o.born)+' 天<br>人口 '+a.人口+'　建筑 '+a.建筑+'　住宅 '+a.房屋+'<br>农田 '+a.农田+'　粮食 '+o.food+'</article>'}html||='在文明栏放置人类或城堡，建立第一个国家。'}
-if(page==='生物'||page==='统计'){for(let t of [...folk,...beasts,...flora,...build])if(counts[t]){let i=Object.keys(objects).find(k=>objects[k]===t);html+='<button onclick="focusAt('+i+')">'+icons[t]+' '+t+' · '+counts[t]+'</button>'}
+if(page==='国家'||page==='统计')html=countryPanel(pops)
+if(page==='生物'||(page==='统计'&&!selected)){for(let t of [...folk,...beasts,...flora,...build])if(counts[t]){let i=Object.keys(objects).find(k=>objects[k]===t);html+='<button onclick="focusAt('+i+')">'+icons[t]+' '+t+' · '+counts[t]+'</button>'}
 if(page==='统计')html='<p>陆地 '+h.filter(v=>v>0).length+' 格 · 总计 '+N*N+' 格</p>'+html}
-if(page==='日志')html=events.join('<br>')||'世界尚无大事'
+if(page==='操作帮助')html='<p style="white-space:pre-line">'+helpText+'</p>'
+if(page==='重建岛屿')html='<p>重新生成小岛？未保存的进度会丢失。</p><button onclick="showPanel(page)">取消</button><button class=on onclick="showPanel(page);init()">确认新岛</button>'
+if(page==='日志')html=events.map(safe).join('<br>')||'世界尚无大事'
 if(page==='设置')html=Object.keys(cfg).map(k=>'<button onclick="cfg[this.dataset.k]=!cfg[this.dataset.k];refresh()" data-k="'+k+'">'+k+' '+(cfg[k]?'✓':'关')+'</button>').join('')+'<p>设置在当前游戏期间生效</p>'
-if($('details').innerHTML!==html)$('details').innerHTML=html}
+if(!editing&&previousDetails!==html){previousDetails=html;$('details').innerHTML=html}}
 
 let heat=0,rain=35
 function shot(){let a=document.createElement('a');a.download='山海绘境-'+day+'.png';a.href=c.toDataURL();a.click()}
@@ -181,10 +260,10 @@ if(old!==h[i])dirty=true;if((old>0)!==(h[i]>0))shore=true
 function delta(x,y){return [(x*Math.cos(angle)+y*Math.sin(angle))/z,(y*Math.cos(angle)-x*Math.sin(angle))/z]}
 function world([x,y]){let [u,v]=delta(x-innerWidth/2,y-innerHeight/2);return [x0+u,y0+v]}
 function pan(x,y){let [u,v]=delta(x,y);x0=Math.max(0,Math.min(N,x0-u));y0=Math.max(0,Math.min(N,y0-v))}
-function zoom(f){z=Math.max(1,Math.min(55,z*f))}
-c.onwheel=e=>zoom(Math.exp(-e.deltaY*.001))
+function zoom(f){z=Math.max(Math.min(innerWidth,innerHeight)*.85/N,Math.min(72,z*f))}
+
 c.onpointerdown=e=>{
-c.setPointerCapture(e.pointerId);let a=[e.clientX,e.clientY];pts.set(e.pointerId,a)
+if(e.pointerId!==-1)c.setPointerCapture(e.pointerId);let a=[e.clientX,e.clientY];pts.set(e.pointerId,a)
 if(pts.size>1){if(!blocked&&active&&seen.size)undo();blocked=true;return}
 if(active){recount();seen.clear();prev=world(a);if(m!==1||item)remember();paint(prev)}}
 c.onpointermove=e=>{
@@ -198,7 +277,7 @@ for(let i=1;i<=n;i++)paint([prev[0]+dx*i/n,prev[1]+dy*i/n]);prev=w}
 c.onpointercancel=c.onpointerup=e=>{pts.delete(e.pointerId);if(!pts.size){blocked=false;if(changed)recount()};if(e.pointerType==='touch')hover=null}
 onkeydown=e=>{if(e.ctrlKey&&['z','y','s'].includes(e.key)){e.preventDefault();({z:undo,y:redo,s:save})[e.key]();return}
 if(e.key==='F2'){e.preventDefault();shot()}
-if(e.key==='Escape'){if(page)showPanel(page);$('hand').click()}
+if(e.key==='Escape'&&!desktop){if(page)showPanel(page);$('hand').click()}
 keys[e.key.toLowerCase()]=1;if(e.key.startsWith('Arrow'))e.preventDefault()}
 onkeyup=e=>delete keys[e.key.toLowerCase()]
 onblur=()=>keys={}
@@ -213,7 +292,7 @@ let last=0,acc=0
 function draw(t){
 if(t-last<15){requestAnimationFrame(draw);return}
 let dt=Math.min(60,t-last);last=t
-if(!paused&&!(active&&pts.size)){acc+=dt*rate;while(acc>=700){tick();acc-=700}}
+if(!editing&&gate.hidden&&!paused&&!(active&&pts.size)){acc+=dt*rate;while(acc>=700){tick();acc-=700}}
 let k=s=>keys[s]||0
 pan((k('a')-k('d'))*dt*.4,(k('w')-k('s'))*dt*.4)
 angle+=(k('arrowright')+k('arrowdown')-k('arrowleft')-k('arrowup'))*dt*.002
@@ -229,8 +308,105 @@ for(let [i,v] of Object.entries(objects)){if(Math.abs(i%N-x0)+Math.abs(F(i/N)-y0
 let x=i%N+.5,y=F(i/N)+.5
 ctx.save();ctx.translate(x,y);ctx.rotate(-angle);ctx.fillStyle='#17352b55';ctx.fillRect(-.8,0,1.6,.4);ctx.drawImage(sprite(v),-1,-1.58,2,2);ctx.restore()}
 if(active&&hover&&!blocked){let [x,y]=world(hover);ctx.beginPath();ctx.arc(F(x)+.5,F(y)+.5,radii[m]-.5,0,7);ctx.strokeStyle='white';ctx.lineWidth=2/z;ctx.stroke()}
-if(cfg.国名)for(let [k,o] of Object.entries(nations)){ctx.save();ctx.translate(k%N+.5,F(k/N)-2);ctx.rotate(-angle);ctx.scale(1/z,1/z);ctx.font='bold 14px system-ui';ctx.fillStyle='#132635dc';ctx.fillRect(-31,-16,62,22);ctx.fillStyle=o.color;ctx.fillText(o.name,0,0);ctx.restore()}
+if(cfg.国名)for(let [k,o] of Object.entries(nations)){ctx.save();ctx.translate(k%N+.5,F(k/N)-2);ctx.rotate(-angle);ctx.scale(1/z,1/z);ctx.font='bold 14px system-ui';ctx.fillStyle='#132635dc';let len=ctx.measureText(o.name).width+16;ctx.fillRect(-len/2,-16,len,22);ctx.fillStyle=o.color;ctx.fillText(o.name,0,0);ctx.restore()}
 ctx.restore()
 requestAnimationFrame(draw)}
 buttons('menus',['🏰 国家','🐾 生物','📊 统计','🌦️ 气候','📜 日志','⚙️ 设置'],-1,i=>showPanel(['国家','生物','统计','气候','日志','设置'][i]))
+// Pointer Lock only on mouse desktops. Dispatch virtual coordinates to the same game controls.
+const gate=document.createElement('div'),cursor=document.createElement('div')
+gate.id='entry';cursor.id='quill'
+gate.innerHTML='<section><b>山海绘境</b><p>480 × 480 格 · 岛屿沙盒</p><p>滚轮缩放　左键绘制　右键平移<br>WASD 移动　方向键旋转<br>Esc 释放指针并暂停</p><button class="on">锁定指针并进入</button><p id="lockTip"></p></section>'
+cursor.innerHTML='<svg width="29" height="33" viewBox="0 0 29 33"><path fill="#092032" stroke="#fff" stroke-width="1.6" d="M2 2L25 17L16 19L21 28L15 31L10 21L3 27Z"/><path fill="#66ffe3" d="M5 7L18 16L11 16L6 21Z"/><path fill="#ffc55c" d="M12 19L15 18L19 27L16 28Z"/></svg>'
+const style=document.createElement('style')
+style.textContent='html,body{overscroll-behavior:none}#entry{position:fixed;inset:0;background:#09203799;z-index:90;display:grid;place-items:center;text-align:center;line-height:1.8}#entry[hidden],#quill[hidden]{display:none}#entry section{padding:25px 36px;position:static}#quill{position:fixed;top:-2px;left:-2px;pointer-events:none;z-index:100;filter:drop-shadow(1px 2px 2px #092037aa)}#quill.pressed svg{scale:.83;transform-origin:top left}.aimed{outline:2px solid #66ffe3!important}#lockTip{max-width:280px;font-size:12px}'
+document.head.append(style);document.body.append(gate,cursor)
+const desktop=matchMedia('(any-pointer:fine)').matches&&!/Android|iPhone|iPad/.test(navigator.userAgent)
+let locked=false,px=innerWidth/2,py=innerHeight/2,drag=null,aim=null,right=false
+gate.hidden=!desktop;cursor.hidden=true
+function failed(){
+ if(locked)return
+ $('lockTip').innerHTML='浏览器未允许锁定。可重试或使用兼容模式。<br><button>使用普通指针</button>'
+ $('lockTip').querySelector('button').onclick=()=>gate.hidden=true
+}
+gate.querySelector('button').onclick=async()=>{try{await document.documentElement.requestPointerLock()}catch{failed()}}
+document.addEventListener('pointerlockerror',failed)
+document.addEventListener('pointerlockchange',()=>{
+ locked=document.pointerLockElement===document.documentElement
+ gate.hidden=locked;cursor.hidden=!locked;keys={};drag=null;right=false;pts.clear();blocked=false;hover=null
+ aim?.classList.remove('aimed');aim=null;moveCursor(0,0)
+})
+function point(){return {pointerId:-1,clientX:px,clientY:py,pointerType:'mouse'}}
+function slide(el){
+ let r=el.getBoundingClientRect(),low=Number(el.min||0),high=Number(el.max||100)
+ el.value=low+(high-low)*(px-r.left)/r.width
+ el.dispatchEvent(new Event('input',{bubbles:true}))
+}
+function moveCursor(dx,dy){
+ if(!locked)return
+ px=Math.max(0,Math.min(innerWidth-1,px+dx));py=Math.max(0,Math.min(innerHeight-1,py+dy))
+ cursor.style.transform='translate3d('+px+'px,'+py+'px,0)'
+ const target=document.elementFromPoint(px,py),btn=target?.closest('button')
+ if(aim!==btn){aim?.classList.remove('aimed');aim=btn;aim?.classList.add('aimed')}
+ if(right)pan(dx,dy)
+ else if(drag?.type==='range')slide(drag)
+ else if(!editing&&(drag===c||target===c))c.onpointermove(point())
+ else hover=null
+}
+addEventListener('mousemove',e=>{if(locked)moveCursor(e.movementX,e.movementY)})
+addEventListener('mousedown',e=>{
+ if(!locked)return
+ e.preventDefault();cursor.classList.add('pressed')
+ let el=document.elementFromPoint(px,py)
+ if(e.button===2){right=true;return}
+ if(e.button!==0)return
+ drag=el?.closest('button,input,canvas');if(editing&&!el?.closest('#editName')){drag=null;return}
+ if(drag===$('newName')){drag.focus();drag.select()}
+ else if(drag===c&&!editing)c.onpointerdown(point())
+ else if(drag?.type==='range')slide(drag)
+ else if(drag===$('mini')){let r=drag.getBoundingClientRect();x0=N*(px-r.left)/r.width;y0=N*(py-r.top)/r.height}
+})
+addEventListener('mouseup',e=>{
+ if(!locked)return
+ cursor.classList.remove('pressed')
+ if(e.button===2){right=false;return}
+ let el=drag;drag=null
+ if(el===c)c.onpointerup(point())
+ else if(el&&el===document.elementFromPoint(px,py)?.closest('button'))el.click()
+ moveCursor(0,0)
+})
+addEventListener('contextmenu',e=>{if(locked)e.preventDefault()})
+function focusZoom(f,x,y){
+ const a=world([x,y]);zoom(f);let b=world([x,y])
+ x0+=a[0]-b[0];y0+=a[1]-b[1];pan(0,0)
+}
+addEventListener('wheel',e=>{
+ let x=locked?px:e.clientX,y=locked?py:e.clientY,el=document.elementFromPoint(x,y)
+ if(!gate.hidden||editing){e.preventDefault();return}
+ if(!e.ctrlKey&&!e.metaKey&&el!==c){
+  if(!locked)return
+  e.preventDefault()
+  let row=el?.closest('#items,#tools,#cats')
+  if(row)row.scrollLeft+=e.deltaX||e.deltaY
+  else el?.closest('section')?.scrollBy(0,e.deltaY)
+  return
+ }
+ e.preventDefault();focusZoom(Math.exp(-Math.max(-2,Math.min(2,e.deltaY*(e.deltaMode?0.045:e.ctrlKey?.009:.0015)))),x,y)
+},{capture:true,passive:false})
+addEventListener('keydown',e=>{
+ if(editing){
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();commitName()}
+  if(e.key==='Escape')closeName()
+  e.stopImmediatePropagation();return
+ }
+ if((e.ctrlKey||e.metaKey)&&['+','=','-','0','Add','Subtract'].includes(e.key)){
+  e.preventDefault();e.stopImmediatePropagation()
+  if(gate.hidden){if(e.key==='0')home();else focusZoom(['-','Subtract'].includes(e.key)?.82:1/.82,locked?px:innerWidth/2,locked?py:innerHeight/2)}
+ }else if(!gate.hidden)e.stopImmediatePropagation()
+},true)
+let pinch=1
+for(let name of ['gesturestart','gesturechange','gestureend'])addEventListener(name,e=>{
+ e.preventDefault();if(name==='gesturestart')pinch=1
+ if(name==='gesturechange'&&pts.size<2&&e.scale){zoom(e.scale/pinch);pinch=e.scale}
+},{passive:false})
+
 init();clockUI();refresh();setInterval(refresh,350);requestAnimationFrame(draw)
