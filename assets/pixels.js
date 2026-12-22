@@ -14,9 +14,14 @@ function texture(t){
  if(t==='棕榈'){for(let x=2;x<=13;x++)box(x,3+Math.floor(Math.abs(x-8)/2),1,3,green);box(5,2,6,2,leaf);box(8,6,2,2,wood)}
  if(t==='蘑菇'){box(6,8,4,7,white);box(3,6,10,4,red);box(5,4,6,4,red);box(5,6,2,2,white);box(9,5,1,1,white)}
  }else if(folk.includes(t)){
- let coat=[blue,leaf,gold,red][folk.indexOf(t)]
- box(5,9,6,4,coat);box(5,13,2,2,ink);box(9,13,2,2,ink);box(4,4,8,5,t==='兽人'?leaf:'#ffbd87');box(4,2,8,3,wood);box(6,6,1,1,ink);box(10,6,1,1,ink)
- if(t==='精灵'){tri(8,0,4,green);box(2,5,12,1,white)}
+ let coat=[blue,leaf,gold,red][folk.indexOf(t)]||[blue,green,red,gold,'#c798ff'][people.indexOf(t)%5]
+ let skin=({'白人':'#ffdbc4','黄人':'#ebac76','黑人':'#93563c'})[ancestry[t]]||'#ffbd87'
+ if(t==='偏白人黄人')skin='#f7cba3'
+ box(5,9,6,4,coat);box(5,13,2,2,ink);box(9,13,2,2,ink);box(4,4,8,5,t==='兽人'?leaf:skin);box(4,2,8,3,wood);box(6,6,1,1,ink);box(10,6,1,1,ink)
+ if(t.startsWith('超')){box(4,2,8,2,gold);box(5,1,2,2,gold);box(10,1,2,2,gold)}
+ if(t==='精明白人'){box(4,6,9,1,ink);box(5,6,2,1,blue);box(9,6,2,1,blue)}
+ if(t.startsWith('巨人')){box(3,9,10,2,coat);box(3,3,10,2,'#8798af')}
+ if(t.startsWith('精灵')){tri(8,0,4,green);box(2,5,12,1,white)}
  if(t==='矮人'){box(5,8,6,3,white);box(4,2,8,2,red)}
  if(t==='兽人'){box(5,7,1,2,white);box(10,7,1,2,white)}
  }else if(build.includes(t)){
