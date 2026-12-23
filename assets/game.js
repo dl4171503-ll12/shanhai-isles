@@ -46,14 +46,15 @@ const helpText=('手动投放居民不限数量。住房不足或人口密集时
 function buttons(id,list,sel,fn){let el=$(id);el.replaceChildren();list.forEach((s,i)=>{let b=document.createElement('button');b.innerHTML=s;b.className=i===sel?'on':'';b.onclick=()=>fn(i);el.append(b)})}
 let group=-1
 function houseTool(){active=true;m=1;group=4;item='房屋';ui()}
-function pick(n){active=true;m=1;group=n;item=n===1?'深海':groups[n][0];ui()}
+function pick(n){stamp=false;if(n===modTab&&!extraItems.length){$('modButton').click();return}active=true;m=1;group=n;item=n===1?'深海':groups[n][0];ui()}
 function ui(){
+if(m!==1||item!=='陆地'||!active)stamp=false;showShapes()
 $('panel').hidden=!active;$('items').hidden=!active||m!==1;$('hand').className=active?'':'on';$('brush').className=active?'on':''
 buttons('modes',['🧹清除','➕增加','🔺抬升','🔻降低'],m,i=>{m=i;group=-1;ui()})
 $('size').value=radii[m];$('num').textContent=radii[m];$('target').hidden=m<2
 buttons('target',['陆地','海平面'],+sea,i=>{sea=!!i;ui()})
-buttons('cats',tabs.map((v,i)=>['🏔️','🌊','🌱','🦊','🏰','⚡','👥','💎'][i]+v),active&&m===1?group:-1,pick)
-let names=['设立聚落','划定新国'].includes(item)?[]:groups[group]||Object.keys(icons)
+buttons('cats',tabs.map((v,i)=>['🏔️','🌊','🌱','🦊','🏰','⚡','👥','💎','🧩'][i]+v),active&&m===1?group:-1,pick)
+let names=['设立聚落','划定新国'].includes(item)?[]:groups[group]||Object.keys(icons).filter(n=>!extraFood.includes(n)&&types.get(n)!==1||extraItems.includes(n)||beasts.includes(n))
 buttons('items',names.map(n=>'<i>'+icons[n]+'</i>'+n),names.indexOf(item),i=>{item=names[i];ui()})
 $('tip').textContent=!active?'拖动探索 · 选择画笔开始造岛':m===1?item?'已绑定 · '+item:'请先在下方选择物件或陆地':m===0?'清除物件或空地':(m===2?'抬升':'降低')+(sea?'局部海平面':'陆地')}
 $('size').oninput=e=>$('num').textContent=radii[m]=+e.target.value
@@ -514,6 +515,7 @@ function tower(level){
 function tick(){
 recount()
 day++
+modTick()
 if(day%15===0)weather=cfg.自然天气&&R()<rain/100?'降雨':'晴朗'
 let list=Object.entries(objects),grow=cfg.繁殖&&totalUsed<1200
 for(let [key,t] of list){
@@ -523,9 +525,12 @@ if(j<0||j>=N*N||Math.abs(j%N-i%N)>1)continue
 let v=objects[j]
 if(t==='火'){if(weather==='降雨'||R()<.28-heat*.012)delete objects[i];else if(cfg.火势蔓延&&v&&h[j]>0)objects[j]='火';continue}
 if(beasts.includes(t)){
+j=seekFood(i,t,j);v=objects[j]
 if((h[j]<=0)!==water.includes(t))continue
+let fed=enabledMods.has('food')&&extraFood.includes(v)
+if(fed){delete objects[j];meals++}
 if(cfg.捕食&&['狼','狐狸','熊','老虎','狮子','鲨鱼','鹰'].includes(t)&&beasts.includes(v)&&t!==v)delete objects[j]
-if(!objects[j]){objects[j]=t;if(!grow||R()>.002||!space(j,t))delete objects[i]}
+if(!objects[j]){objects[j]=t;if(!grow||R()>(fed?.32:.002)||!space(j,t))delete objects[i]}
 continue}
 if(h[j]<=0){if(isPerson(t)&&(!citizenship[i]||roaming[i]||R()<.08))crossWater(i,j-i);continue}
 if(flora.includes(t)&&!v&&grow&&R()<(1+heat/25)*(weather==='降雨'?.009:.001)&&space(j,t))objects[j]=t
@@ -727,6 +732,7 @@ if(page==='国家'||page==='统计'){
  html='<button onclick="splitBrush()">🚩 画选分治</button><button onclick="showPanel(page);houseTool()">🏠 盖房</button>'+countryPanel(pops)
  if(selected)html+=communityInfo(selected)
 }
+if(page==='生物'&&enabledMods.has('food'))html+='<p>动物进食 · 本次运行 '+meals+' 次</p>'
 if(page==='生物'||(page==='统计'&&!selected)){for(let t of [...folk,...beasts,...flora,...build])if(counts[t]){let i=Object.keys(objects).find(k=>objects[k]===t);html+='<button onclick="focusAt('+i+')">'+icons[t]+' '+t+' · '+counts[t]+'</button>'}
 if(page==='统计')html='<p>陆地 '+(N*N-islands[0].area)+' 格 · 总计 '+N*N+' 格</p>'+html}
 if(page==='操作帮助')html='<p style="white-space:pre-line">'+helpText+'</p>'
@@ -741,7 +747,7 @@ function shot(){let a=document.createElement('a');a.download='山海绘境-'+day
 let seen=new Set(),pts=new Map(),prev,hover,blocked=false
 function paint([x,y]){
 urbanDirty=true
-if(m===1&&!item)return
+if(m===1&&!item||stamp&&seen.size)return
 if(item==='房屋'&&m===1){
  if(x>=0&&y>=0&&x<N&&y<N){
   let i=idx(x,y)
@@ -755,7 +761,7 @@ if(item==='设立聚落'&&m===1){
 }
 let r=radii[m]-1
 for(let a=F(x)-r;a<=F(x)+r;a++)for(let b=F(y)-r;b<=F(y)+r;b++){
-if(a<0||b<0||a>=N||b>=N||Math.hypot(a-F(x),b-F(y))>r+.25)continue
+if(a<0||b<0||a>=N||b>=N||!inBrush(a-F(x),b-F(y),r))continue
 let i=idx(a,b);if(seen.has(i))continue;seen.add(i);let old=h[i];changed=true
 if(item==='划定新国'&&m===1)continue
 if(m===0){if(sites[i])delete sites[i];else if(objects[i])delete objects[i];else h[i]=-3}
@@ -765,6 +771,7 @@ else if(item==='瘟疫'){if(folk.includes(objects[i])||beasts.includes(objects[i
 else if(item==='平滑'){h[i]=Math.round([i,i+1,i-1,i+N,i-N].reduce((s,k)=>s+(h[k]??h[i]),0)/5);if(h[i]<=0)delete objects[i]}
 else if(item==='排水'||item==='平整'){if(item==='平整'||h[i]<=0)h[i]=2;if(water.includes(objects[i]))delete objects[i]}
 else if(item==='造林'){if(!objects[i]&&h[i]>0&&R()<.33)place(i,'松树')}
+else if(extraFood.includes(item)){if(!objects[i]&&(h[i]<=0)===(item==='海藻')&&(r===0||a===F(x)&&b===F(y)||a%3===0&&b%3===0))place(i,item)}
 else if(water.includes(item)){if(h[i]<=0)place(i,item)}
 else if(item==='城堡'){if(h[i]>0&&!nearby(i)&&Object.keys(nations).length<24)found(i)}
 else if(item==='陆地'){if(h[i]<=0){h[i]=2;delete objects[i]}}
@@ -772,7 +779,7 @@ else if(['浅海','深海','沙滩','高山','雪峰'].includes(item)){h[i]=({�
 else if(item==='雨'){if(objects[i]==='火')delete objects[i]}
 else if(h[i]>0&&(r===0||a===F(x)&&b===F(y)||a%3===0&&b%3===0))place(i,item)}
 else h[i]=Math.min(10,Math.max(-3,h[i]+(m===2?1:-1)*(sea?-1:1)))
-if(objects[i]&&(h[i]<=0)!==water.includes(objects[i]))delete objects[i]
+if(objects[i]&&(h[i]<=0)!==(water.includes(objects[i])||objects[i]==='海藻'))delete objects[i]
 if(h[i]<=0)delete sites[i];if(old!==h[i]){dirty=true;lx=Math.min(lx,a);hx=Math.max(hx,a);ly=Math.min(ly,b-1);hy=Math.max(hy,b+1)}if((old>0)!==(h[i]>0))shore=true
 }}
 function delta(x,y){return [(x*Math.cos(angle)+y*Math.sin(angle))/z,(y*Math.cos(angle)-x*Math.sin(angle))/z]}
@@ -781,6 +788,7 @@ function pan(x,y){let [u,v]=delta(x,y);x0=Math.max(0,Math.min(N,x0-u));y0=Math.m
 function zoom(f){z=Math.max(Math.min(innerWidth,innerHeight)*.85/N,Math.min(72,z*f))}
 
 c.onpointerdown=e=>{
+if(modalOpen())return
 if(e.pointerId!==-1)c.setPointerCapture(e.pointerId);let a=[e.clientX,e.clientY];pts.set(e.pointerId,a)
 if(pts.size>1){if(!blocked&&active&&seen.size)undo();blocked=true;return}
 if(active){recount();seen.clear();prev=world(a);if(m!==1||item)remember();paint(prev)}}
@@ -812,7 +820,7 @@ let last=0,acc=0
 function draw(t){
 if(t-last<15){requestAnimationFrame(draw);return}
 let dt=Math.min(60,t-last);last=t
-if(!editing&&gate.hidden&&!paused&&!(active&&pts.size)){acc+=dt*rate;while(acc>=700){tick();acc-=700}}
+if(!modalOpen()&&!editing&&gate.hidden&&!paused&&!(active&&pts.size)){acc+=dt*rate;while(acc>=700){tick();acc-=700}}
 let k=s=>keys[s]||0
 pan((k('a')-k('d'))*dt*.4,(k('w')-k('s'))*dt*.4)
 angle+=(k('arrowright')+k('arrowdown')-k('arrowleft')-k('arrowup'))*dt*.002
@@ -844,14 +852,17 @@ ctx.save();ctx.translate(x,y);ctx.rotate(-angle);ctx.fillStyle='#17352b55';ctx.f
 if(roaming[i]){ctx.fillStyle='#ff9933';ctx.fillRect(-.45,-2,.9,.35)}
 if(citizenship[i]&&nations[citizenship[i]]){ctx.fillStyle=nations[citizenship[i]].color;ctx.fillRect(-.7,.35,1.4,.23)}ctx.restore()}
 if(active&&item==='划定新国'&&pts.size){ctx.fillStyle='#ffdc5266';for(let i of seen)ctx.fillRect(i%N,F(i/N),1,1)}
-if(active&&hover&&!blocked){let [x,y]=world(hover);
+if(active&&hover&&!blocked&&!modalOpen()){let [x,y]=world(hover);
 if(item==='设立聚落'&&nations[posting]&&x>=0&&y>=0&&x<N&&y<N){
  const centers=Object.keys(nations[posting].cities||{[posting]:1})
  const distance=Math.min(...centers.map(i=>dist(i,idx(x,y))))
  const hint='距最近中心 '+distance.toFixed(1)+' 格 · '+(distance>1000?'独立聚落':distance<=500?'辖区':'外围')
  if($('tip').textContent!==hint)$('tip').textContent=hint
 }
-ctx.beginPath();ctx.arc(F(x)+.5,F(y)+.5,['设立聚落','房屋'].includes(item)?.5:radii[m]-.5,0,7);ctx.strokeStyle='white';ctx.lineWidth=2/z;ctx.stroke()}
+if(shape!=='圆形'&&!['设立聚落','房屋'].includes(item)){
+ let r=radii[m]-1;ctx.fillStyle='#fff5'
+ for(let u=-r;u<=r;u++)for(let v=-r;v<=r;v++)if(inBrush(u,v,r))ctx.fillRect(F(x)+u,F(y)+v,1,1)
+}else{ctx.beginPath();ctx.arc(F(x)+.5,F(y)+.5,['设立聚落','房屋'].includes(item)?.5:radii[m]-.5,0,7);ctx.strokeStyle='white';ctx.lineWidth=2/z;ctx.stroke()}}
 drawEconomy()
 if(cfg.国名)for(let [k,o] of Object.entries(nations)){ctx.save();ctx.translate(k%N+.5,F(k/N)-2);ctx.rotate(-angle);ctx.scale(1/z,1/z);ctx.font='bold 14px system-ui';ctx.fillStyle='#132635dc';let label=o.name+' · '+urbanName(k),len=ctx.measureText(label).width+16;ctx.fillRect(-len/2,-16,len,22);ctx.fillStyle=o.color;ctx.fillText(label,0,0);ctx.restore()}
 ctx.restore()
@@ -894,7 +905,7 @@ function moveCursor(dx,dy){
  if(aim!==btn){aim?.classList.remove('aimed');aim=btn;aim?.classList.add('aimed')}
  if(right)pan(dx,dy)
  else if(drag?.type==='range')slide(drag)
- else if(!editing&&(drag===c||target===c))c.onpointermove(point())
+ else if(!modalOpen()&&!editing&&(drag===c||target===c))c.onpointermove(point())
  else hover=null
 }
 addEventListener('mousemove',e=>{if(locked)moveCursor(e.movementX,e.movementY)})
@@ -906,7 +917,7 @@ addEventListener('mousedown',e=>{
  if(e.button!==0)return
  drag=el?.closest('button,input,canvas');if(editing&&!el?.closest('#editName')){drag=null;return}
  if(drag===$('newName')){drag.focus();drag.select()}
- else if(drag===c&&!editing)c.onpointerdown(point())
+ else if(drag===c&&!editing&&!modalOpen())c.onpointerdown(point())
  else if(drag?.type==='range')slide(drag)
  else if(drag===$('mini')){let r=drag.getBoundingClientRect();x0=N*(px-r.left)/r.width;y0=N*(py-r.top)/r.height}
 })
@@ -954,4 +965,4 @@ for(let name of ['gesturestart','gesturechange','gestureend'])addEventListener(n
  if(name==='gesturechange'&&pts.size<2&&e.scale){zoom(e.scale/pinch);pinch=e.scale}
 },{passive:false})
 
-init();clockUI();refresh();setInterval(refresh,350);requestAnimationFrame(draw)
+startMods();init();clockUI();refresh();setInterval(refresh,350);requestAnimationFrame(draw)
