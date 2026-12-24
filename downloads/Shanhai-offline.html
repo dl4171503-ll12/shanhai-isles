@@ -290,7 +290,7 @@ function askReset(){showPanel('重建岛屿')}
 function save(){try{localStorage.shanhai=JSON.stringify(state());notice('已保存到本机')}catch{notice('无法访问本地存储')}}
 function restore(){if(localStorage.shanhai){remember();load(JSON.parse(localStorage.shanhai));home()}else notice('暂无存档')}
 function help(){showPanel('操作帮助')}
-const helpText=('手动投放居民不限数量。住房不足或人口密集时停止自然增长。橙色标记是流浪者。可在国家面板直接选择盖房。\n国家详情可设立聚落。间距超过 1000 格才独立，500 格内为辖区。人口满 20 且有至少 15 格可用地的聚落升为城市。一座城市是城邦，两座才建国，国土超过 5000 格的国家自动划省。每 10 年建筑升级。\n人群栏可选择 13 种外观。相同大类默认归入同一国家，国家面板可画选居民另立新国。同类国家每 360 天最多判定一次资源冲突，开战概率为 2%。\n资源栏放置矿脉、野麦田或栖息地。相距不超过 60 格的同岛国家每 10 天结算贸易与战斗。外交面板可定位交战区域和贸易点。\n文明 → 人，点在陆地上建立聚落。城堡之间至少相隔 16 格。水生动物只能放在水中。点击生物或国家条目可定位。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存，F2 截图，Esc 释放指针并暂停。\n移动模式可拖动地图。画笔模式单指绘制，双指平移、缩放。\nWASD 平移，方向键旋转，滚轮缩放。\n增加 → 陆地可填海。清除先移除物件，空地再清除会变成海水。\n海平面只改变笔下区域，淹没会移除生物。人会采木建房，火能蔓延，雨可以灭火。')
+const helpText=('手动投放居民不限数量。住房不足或人口密集时停止自然增长。橙色标记是流浪者。可在国家面板直接选择盖房。\n国家详情可设立聚落。间距超过 1000 格才独立，500 格内为辖区。人口满 20 且有至少 15 格可用地的聚落升为城市。一座城市是城邦，两座才建国，国土超过 5000 格的国家自动划省。每 10 年建筑升级。\n人群栏可选择 13 种外观。相同大类默认归入同一国家，国家面板可画选居民另立新国。同类国家每 360 天最多判定一次资源冲突，开战概率为 2%。\n资源栏放置矿脉、野麦田或栖息地。相距不超过 60 格的同岛国家每 10 天结算贸易与战斗。外交面板可定位交战区域和贸易点。\n文明 → 人，点在陆地上建立聚落。城堡之间至少相隔 16 格。水生动物只能放在水中。点击生物或国家条目可定位。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存，F2 截图，Esc 释放指针并暂停。\n移动模式可拖动地图。画笔模式单指绘制，双指平移、捏合缩放或扭转视角。\nWASD 平移，方向键旋转，滚轮缩放。\n增加 → 陆地可填海。清除先移除物件，空地再清除会变成海水。\n海平面只改变笔下区域，淹没会移除生物。人会采木建房，火能蔓延，雨可以灭火。')
 function buttons(id,list,sel,fn){let el=$(id);el.replaceChildren();list.forEach((s,i)=>{let b=document.createElement('button');b.innerHTML=s;b.className=i===sel?'on':'';b.onclick=()=>fn(i);el.append(b)})}
 let group=-1
 function houseTool(){active=true;m=1;group=4;item='房屋';ui()}
@@ -304,7 +304,7 @@ buttons('target',['陆地','海平面'],+sea,i=>{sea=!!i;ui()})
 buttons('cats',tabs.map((v,i)=>['🏔️','🌊','🌱','🦊','🏰','⚡','👥','💎','🧩'][i]+v),active&&m===1?group:-1,pick)
 let names=['设立聚落','划定新国'].includes(item)?[]:groups[group]||Object.keys(icons).filter(n=>!extraFood.includes(n)&&types.get(n)!==1||extraItems.includes(n)||beasts.includes(n))
 buttons('items',names.map(n=>'<i>'+icons[n]+'</i>'+n),names.indexOf(item),i=>{item=names[i];ui()})
-$('tip').textContent=!active?'拖动探索 · 选择画笔开始造岛':m===1?item?'已绑定 · '+item:'请先在下方选择物件或陆地':m===0?'清除物件或空地':(m===2?'抬升':'降低')+(sea?'局部海平面':'陆地')}
+$('tip').textContent=!active?'单指拖动 · 双指缩放、旋转':m===1?item?'已绑定 · '+item:'请先在下方选择物件或陆地':m===0?'清除物件或空地':(m===2?'抬升':'降低')+(sea?'局部海平面':'陆地')}
 $('size').oninput=e=>$('num').textContent=radii[m]=+e.target.value
 $('brush').onclick=()=>{active=true;group=-1;ui()};$('hand').onclick=()=>{active=false;ui()}
 $('pause').onclick=e=>e.target.textContent=(paused=!paused)?'继续':'暂停'
@@ -1035,20 +1035,56 @@ function world([x,y]){let [u,v]=delta(x-innerWidth/2,y-innerHeight/2);return [x0
 function pan(x,y){let [u,v]=delta(x,y);x0=Math.max(0,Math.min(N,x0-u));y0=Math.max(0,Math.min(N,y0-v))}
 function zoom(f){z=Math.max(Math.min(innerWidth,innerHeight)*.85/N,Math.min(72,z*f))}
 
+let pendingTouch=null,strokeHistory=null
+function startStroke(a){
+ recount();seen.clear();prev=world(a)
+ if(m!==1||item){strokeHistory={stack:stack.slice(),future};remember();paint(prev)}
+}
+function cancelTouchStroke(){
+ pendingTouch=null
+ if(strokeHistory){
+  const snapshot=stack.at(-1)
+  stack=strokeHistory.stack;future=strokeHistory.future
+  if(snapshot)load(snapshot)
+ }
+ strokeHistory=null;seen.clear();blocked=true;hover=null
+}
+function transformPair(before,after,other){
+ const ax=before[0]-other[0],ay=before[1]-other[1],bx=after[0]-other[0],by=after[1]-other[1]
+ const d0=Math.hypot(ax,ay),d1=Math.hypot(bx,by)
+ const anchor=world([(before[0]+other[0])/2,(before[1]+other[1])/2])
+ if(Math.min(d0,d1)>8){
+  angle+=Math.atan2(ax*by-ay*bx,ax*bx+ay*by)
+  zoom(d1/d0)
+ }
+ const next=world([(after[0]+other[0])/2,(after[1]+other[1])/2])
+ x0+=anchor[0]-next[0];y0+=anchor[1]-next[1];pan(0,0)
+}
 c.onpointerdown=e=>{
-if(modalOpen())return
-if(e.pointerId!==-1)c.setPointerCapture(e.pointerId);let a=[e.clientX,e.clientY];pts.set(e.pointerId,a)
-if(pts.size>1){if(!blocked&&active&&seen.size)undo();blocked=true;return}
-if(active){recount();seen.clear();prev=world(a);if(m!==1||item)remember();paint(prev)}}
+ if(modalOpen())return
+ if(e.pointerId!==-1)c.setPointerCapture(e.pointerId)
+ let a=[e.clientX,e.clientY];pts.set(e.pointerId,a)
+ if(pts.size>1){if(!blocked)cancelTouchStroke();return}
+ pendingTouch=null;strokeHistory=null;blocked=false
+ if(active){seen.clear();if(e.pointerType==='touch')pendingTouch=a;else startStroke(a)}
+}
 c.onpointermove=e=>{
-let a=hover=[e.clientX,e.clientY],b=pts.get(e.pointerId);if(!b)return
-pts.set(e.pointerId,a)
-if(pts.size===2){let q=[...pts.values()].find(v=>v!==a),dist=v=>Math.hypot(v[0]-q[0],v[1]-q[1]);pan((a[0]-b[0])/2,(a[1]-b[1])/2);zoom(dist(a)/Math.max(1,dist(b)));return}
+ let a=hover=[e.clientX,e.clientY],b=pts.get(e.pointerId);if(!b)return
+ pts.set(e.pointerId,a)
+ if(pts.size===2){transformPair(b,a,[...pts.values()].find(v=>v!==a));return}
+ if(pendingTouch&&!blocked){
+  if(Math.hypot(a[0]-b[0],a[1]-b[1])<5&&Math.hypot(a[0]-pendingTouch[0],a[1]-pendingTouch[1])<5)return
+  startStroke(pendingTouch);pendingTouch=null
+ }
 if(blocked)return
 if(!active)return pan(a[0]-b[0],a[1]-b[1])
 let w=world(a),dx=w[0]-prev[0],dy=w[1]-prev[1],n=Math.ceil(Math.hypot(dx,dy)/Math.max(.5,(radii[m]-1)*.3))
 for(let i=1;i<=n;i++)paint([prev[0]+dx*i/n,prev[1]+dy*i/n]);prev=w}
-c.onpointercancel=c.onpointerup=e=>{pts.delete(e.pointerId);if(!pts.size){if(item==='设立聚落'&&m===1&&!blocked){active=false;item='';ui()}if(!blocked&&active&&m===1&&item==='划定新国'&&e.type!=='pointercancel'){splitNation();active=false;item='';ui()}blocked=false;if(changed)recount()};if(e.pointerType==='touch')hover=null}
+c.onpointercancel=c.onpointerup=e=>{
+ if(!pts.has(e.pointerId))return
+ if(e.type==='pointercancel')cancelTouchStroke()
+ if(!blocked&&pendingTouch&&active)startStroke(pendingTouch)
+ pendingTouch=null;strokeHistory=null;pts.delete(e.pointerId);if(!pts.size){if(item==='设立聚落'&&m===1&&!blocked){active=false;item='';ui()}if(!blocked&&active&&m===1&&item==='划定新国'&&e.type!=='pointercancel'){splitNation();active=false;item='';ui()}blocked=false;if(changed)recount()};if(e.pointerType==='touch')hover=null}
 onkeydown=e=>{if(e.ctrlKey&&['z','y','s'].includes(e.key)){e.preventDefault();({z:undo,y:redo,s:save})[e.key]();return}
 if(e.key==='F2'){e.preventDefault();shot()}
 if(e.key==='Escape'&&!desktop){if(page)showPanel(page);$('hand').click()}
@@ -1124,7 +1160,7 @@ cursor.innerHTML='<svg width="29" height="33" viewBox="0 0 29 33"><path fill="#0
 const style=document.createElement('style')
 style.textContent='html,body{overscroll-behavior:none}#entry{position:fixed;inset:0;background:#09203799;z-index:90;display:grid;place-items:center;text-align:center;line-height:1.8}#entry[hidden],#quill[hidden]{display:none}#entry section{padding:25px 36px;position:static}#quill{position:fixed;top:-2px;left:-2px;pointer-events:none;z-index:100;filter:drop-shadow(1px 2px 2px #092037aa)}#quill.pressed svg{scale:.83;transform-origin:top left}.aimed{outline:2px solid #66ffe3!important}#lockTip{max-width:280px;font-size:12px}'
 document.head.append(style);document.body.append(gate,cursor)
-const desktop=matchMedia('(any-pointer:fine)').matches&&!/Android|iPhone|iPad/.test(navigator.userAgent)
+const desktop=navigator.maxTouchPoints===0&&matchMedia('(any-pointer:fine)').matches&&!/Android|iPhone|iPad/.test(navigator.userAgent)
 let locked=false,px=innerWidth/2,py=innerHeight/2,drag=null,aim=null,right=false
 gate.hidden=!desktop;cursor.hidden=true
 function failed(){
@@ -1207,10 +1243,10 @@ addEventListener('keydown',e=>{
   if(gate.hidden){if(e.key==='0')home();else focusZoom(['-','Subtract'].includes(e.key)?.82:1/.82,locked?px:innerWidth/2,locked?py:innerHeight/2)}
  }else if(!gate.hidden)e.stopImmediatePropagation()
 },true)
-let pinch=1
+let pinch=1,previousRotation=0
 for(let name of ['gesturestart','gesturechange','gestureend'])addEventListener(name,e=>{
- e.preventDefault();if(name==='gesturestart')pinch=1
- if(name==='gesturechange'&&pts.size<2&&e.scale){zoom(e.scale/pinch);pinch=e.scale}
+ e.preventDefault();if(name==='gesturestart'){pinch=1;previousRotation=0}
+ if(name==='gesturechange'&&!pts.size&&e.scale&&gate.hidden&&!modalOpen()){zoom(e.scale/pinch);pinch=e.scale;const rotation=e.rotation||0;angle+=(rotation-previousRotation)*Math.PI/180;previousRotation=rotation}
 },{passive:false})
 
 startMods();init();clockUI();refresh();setInterval(refresh,350);requestAnimationFrame(draw)
